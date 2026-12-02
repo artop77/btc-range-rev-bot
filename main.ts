@@ -10,9 +10,12 @@ await runBars({
     if (!bar) return [];
 
     // Ring buffer of last 48 closes (as numbers, scaled by price_scale) - shorter for volatile-range
+    const allCloses = state.allCloses ??= [];
+    allCloses.push(0); const aIdx = allCloses.length - 1;
     const closes = state.closes ??= new Array(48).fill(0);
     const idx = state.seq % 48;
-    closes[idx] = Number(BigInt(bar.c)) / 10 ** SCALE;
+    closes[idx] = allCloses[aIdx] = Number(BigInt(bar.c)) / 10 ** SCALE;
+    const smaAll = allCloses.reduce((a, v) => a + v, 0) / allCloses.length;
 
     // Start trading only after bar 60 (seq >= 60)
     if (state.seq < 60) return [];
@@ -51,7 +54,8 @@ await runBars({
     const inMiddle = close > midLower && close < midUpper;
 
     // ===== ENTRY (mean-reversion) =====
-    if (held === 0n && !inMiddle) {
+    const upRegime = close > smaAll * 1.002;
+    if (held === 0n && !inMiddle && upRegime) {
       const threshold0 = stopOutFlag ? 2.6 : 2.2;
       const minDrop = 0.004 * mean; // at least 0.4% below mean: noise floor
       const threshold = Math.max(threshold0 * stdev, minDrop);
